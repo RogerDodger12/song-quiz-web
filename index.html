@@ -74,6 +74,7 @@
   @keyframes spin { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { .disc { animation: none; } }
   #timer { font-size: 2.6rem; min-width: 2.2ch; text-align: center; color: var(--accent); font-variant-numeric: tabular-nums; }
+  #giveUp { flex: none; padding: 8px 12px; font-size: .9rem; }
   #status { flex: 1; color: var(--muted); margin: 0; min-height: 1.4em; }
 
   .tools { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 6px; }
@@ -146,6 +147,7 @@
       <div id="disc" class="disc"></div>
       <div id="timer"></div>
       <p id="status"></p>
+      <button id="giveUp" hidden>We give up</button>
     </div>
 
     <div class="tools">
@@ -238,6 +240,7 @@
   const MAX_LOAD_ATTEMPTS = 3;    // clips that may fail to play in a row
   const TICK_FROM_SECOND = 3;     // the countdown ticks for the last few seconds
   const WIN_CHIME = true;         // the "ta-da" chime when both answers are right (set to false to turn it off)
+  const BUZZER_VOLUME = 0.12;      // the time's-up buzzer: it used to be 0.45 (too loud next to the songs). Set to 0 to turn it off.
   const WIN_VOICE_DELAY_MS = 1000; // how long the spoken comment waits behind the chime (the chime lasts about 1.1 seconds)
 
   const $ = (id) => document.getElementById(id);
@@ -290,7 +293,7 @@
                     Math.sign(Math.sin(2 * Math.PI * 157 * t))) / 2.0;
       const fadeIn = Math.min(1.0, t / 0.01);
       const fadeOut = Math.min(1.0, (0.9 - t) / 0.12);
-      return wave * fadeIn * fadeOut * 0.45;
+      return wave * fadeIn * fadeOut * BUZZER_VOLUME;
     });
     // A soft, short click for the last seconds of the countdown
     makeFx("tick", 0.07, (t) =>
@@ -355,7 +358,7 @@
   }
   const sfx = {
     tick: () => playFx("tick"),
-    buzzer: () => playFx("buzzer"),
+    buzzer: () => { if (BUZZER_VOLUME > 0) playFx("buzzer"); },
     win: () => playFx("win"),
   };
 
@@ -773,6 +776,7 @@
     $("retry").hidden = !(p === "error" && game && game.retryFn);
     $("questions").hidden = !(p === "guess" || p === "revealed");
     $("check").hidden = p !== "guess";
+    $("giveUp").hidden = p !== "guess";
     $("pause").disabled = !(p === "clip" || p === "guess");
   }
 
@@ -980,7 +984,13 @@
   // ---------- Answering ----------
   $("check").addEventListener("click", () => reveal());
 
-  function reveal(timedOut) {
+  // "We give up": no clue? Show the answer right now instead of waiting out the clock. Scores zero, no buzzer.
+  $("giveUp").addEventListener("click", () => {
+    if (phase !== "guess" || paused) return;
+    reveal(false, true);
+  });
+
+  function reveal(timedOut, gaveUp) {
     if (!cur || cur.checked) return;
     const g = game;
     clearInterval(guessTimer);
@@ -989,8 +999,8 @@
     cur.checked = true;
     setPhase("revealed");
 
-    const titleOk = cur.titlePick !== null && cur.choices.titles[cur.titlePick].correct;
-    const artistOk = cur.artistPick !== null && cur.choices.artists[cur.artistPick].correct;
+    const titleOk = !gaveUp && cur.titlePick !== null && cur.choices.titles[cur.titlePick].correct;
+    const artistOk = !gaveUp && cur.artistPick !== null && cur.choices.artists[cur.artistPick].correct;
     const earned = points(g.round, titleOk, artistOk, g.total);
     g.scores[g.team] += earned;
     updateScoreboard();
@@ -1016,7 +1026,7 @@
     $("timer").textContent = "";
     setStatus("The answer is...");
     $("answerLine").textContent = t.title + " \u2013 " + t.artist + " (" + t.year + ")";
-    let verdict = "Missed this one.";
+    let verdict = gaveUp ? "You gave up on this one." : "Missed this one.";
     if (titleOk && artistOk) verdict = "Title and artist both right!";
     else if (titleOk) verdict = "You got the title.";
     else if (artistOk) verdict = "You got the artist.";
