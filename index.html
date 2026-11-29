@@ -360,7 +360,7 @@
     win: () => playFx("win"),
   };
 
-  // ---------- Comments after each answer (spoken from recordings when sound is on; not shown on screen) ----------
+  // ---------- Comments after each answer (shown on screen, and played from recordings when sound is on) ----------
   const QUIPS = {
     great: [
       "You nailed it!",
@@ -680,7 +680,8 @@
   }
 
   // ---------- State ----------
-  const selectedDecades = new Set([0]); // indexes into DECADES (tap to add or remove; at least one stays on)
+  const selectedDecades = new Set(); // indexes into DECADES (tap to add or remove; none are selected until the player picks)
+  let resetDecades = () => {};
   let selectedTeams = DEFAULT_TEAMS;
   let selectedRounds = DEFAULT_ROUNDS;
   let selectedSfx = true;
@@ -712,8 +713,8 @@
     });
   }
 
-  // Start screen (the first decade is selected at first, like the Windows version).
-  // Tap decades to turn them on or off; "All decades" turns them all on. At least one always stays on.
+  // Start screen: no decade is selected at first (or after a new game); Start stays disabled until one is picked.
+  // Tap decades to turn them on or off; "All decades" turns them all on.
   (function buildStart() {
     const box = $("decades");
     const buttons = [];
@@ -721,12 +722,14 @@
     const refresh = () => {
       buttons.forEach((b, i) => b.classList.toggle("selected", selectedDecades.has(i)));
       allBtn.classList.toggle("selected", selectedDecades.size === DECADES.length);
+      $("start").disabled = selectedDecades.size === 0;
     };
+    resetDecades = () => { selectedDecades.clear(); refresh(); };
     DECADES.forEach((d, i) => {
       const b = document.createElement("button");
       b.textContent = d.name;
       b.addEventListener("click", () => {
-        if (selectedDecades.has(i)) { if (selectedDecades.size > 1) selectedDecades.delete(i); }
+        if (selectedDecades.has(i)) selectedDecades.delete(i);
         else selectedDecades.add(i);
         refresh();
       });
@@ -746,10 +749,10 @@
     makeSeg($("teams"), TEAM_OPTIONS.map((n) => ({ label: String(n), value: n })), DEFAULT_TEAMS, (v) => { selectedTeams = v; });
     makeSeg($("rounds"), ROUND_OPTIONS.map((n) => ({ label: String(n), value: n })), DEFAULT_ROUNDS, (v) => { selectedRounds = v; });
     makeSeg($("sfx"), [{ label: "On", value: true }, { label: "Off", value: false }], true, (v) => { selectedSfx = v; });
-    $("start").disabled = false;
   })();
 
   $("start").addEventListener("click", () => {
+    if (selectedDecades.size === 0) return;
     sfxOn = selectedSfx;
     sfxInit();
     const chosen = DECADES.filter((d, i) => selectedDecades.has(i));
@@ -1129,6 +1132,7 @@
     phase = "idle";
     $("pauseOverlay").hidden = true;
     $("confirmOverlay").hidden = true;
+    resetDecades();
     show("start");
   }
 
@@ -1177,7 +1181,7 @@
     }
   });
 
-  $("again").addEventListener("click", () => { game = null; cur = null; show("start"); });
+  $("again").addEventListener("click", () => { game = null; cur = null; resetDecades(); show("start"); });
 })();
 </script>
 </body>
