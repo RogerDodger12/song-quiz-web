@@ -659,23 +659,25 @@
     catch (error) { return { error }; }
   }
 
-  // Several decades picked: every one of them comes up once before any repeats
-  function nextDecadeFromBag(g) {
-    if (!g.bag.length) {
+  // Several decades picked: each TEAM gets its own shuffled stack, so every team hears every chosen decade
+  // before any decade repeats for that team, and no team gets stuck with one decade all game.
+  function nextDecadeFromBag(g, team) {
+    if (!g.bags[team]) g.bags[team] = [];
+    if (!g.bags[team].length) {
       const s = shuffle(g.decades);
-      if (s.length > 1 && s[0] === g.lastDecade) {
-        const t = s[0]; s[0] = s[s.length - 1]; s[s.length - 1] = t;
+      if (s.length > 1 && s[0] === g.lastDecades[team]) {
+        const t = s[0]; s[0] = s[s.length - 1]; s[s.length - 1] = t; // not the same decade twice in a row for a team
       }
-      g.bag = s;
+      g.bags[team] = s;
     }
-    g.lastDecade = g.bag.shift();
-    return g.lastDecade;
+    g.lastDecades[team] = g.bags[team].shift();
+    return g.lastDecades[team];
   }
 
   // Works out which decade the next turn uses and starts looking for its song
   function planTurn(g) {
     const idx = g.planned++;
-    const decade = g.allDecades ? nextDecadeFromBag(g) : g.decade;
+    const decade = g.allDecades ? nextDecadeFromBag(g, idx % g.teams) : g.decade;
     return { idx, decade, promise: fetchTrack(g, decade) };
   }
 
@@ -766,8 +768,8 @@
       scores: new Array(selectedTeams).fill(0),
       used: new Set(),
       queues: {},
-      bag: [],
-      lastDecade: null,
+      bags: [],
+      lastDecades: [],
       pending: null,
       retryFn: null,
       repeatsLeft: 0,
