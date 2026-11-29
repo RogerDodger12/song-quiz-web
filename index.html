@@ -125,7 +125,7 @@
     <div id="teams" class="seg"></div>
     <h2>How many rounds?</h2>
     <div id="rounds" class="seg"></div>
-    <h2>Pick a decade</h2>
+    <h2>Pick one or more decades</h2>
     <div id="decades" class="grid"></div>
     <h2>Sound effects</h2>
     <div id="sfx" class="seg"></div>
@@ -659,10 +659,10 @@
     catch (error) { return { error }; }
   }
 
-  // "All decades": every decade comes up once before any repeats
+  // Several decades picked: every one of them comes up once before any repeats
   function nextDecadeFromBag(g) {
     if (!g.bag.length) {
-      const s = shuffle(DECADES);
+      const s = shuffle(g.decades);
       if (s.length > 1 && s[0] === g.lastDecade) {
         const t = s[0]; s[0] = s[s.length - 1]; s[s.length - 1] = t;
       }
@@ -680,7 +680,7 @@
   }
 
   // ---------- State ----------
-  let selectedDecade = 0; // index into DECADES, or "all"
+  const selectedDecades = new Set([0]); // indexes into DECADES (tap to add or remove; at least one stays on)
   let selectedTeams = DEFAULT_TEAMS;
   let selectedRounds = DEFAULT_ROUNDS;
   let selectedSfx = true;
@@ -712,22 +712,36 @@
     });
   }
 
-  // Start screen (the first decade is selected at first, like the Windows version)
+  // Start screen (the first decade is selected at first, like the Windows version).
+  // Tap decades to turn them on or off; "All decades" turns them all on. At least one always stays on.
   (function buildStart() {
     const box = $("decades");
-    const add = (label, value, wide) => {
-      const b = document.createElement("button");
-      b.textContent = label;
-      if (wide) b.classList.add("wide");
-      if (value === selectedDecade) b.classList.add("selected");
-      b.addEventListener("click", () => {
-        selectedDecade = value;
-        [...box.children].forEach((c) => c.classList.toggle("selected", c === b));
-      });
-      box.appendChild(b);
+    const buttons = [];
+    let allBtn = null;
+    const refresh = () => {
+      buttons.forEach((b, i) => b.classList.toggle("selected", selectedDecades.has(i)));
+      allBtn.classList.toggle("selected", selectedDecades.size === DECADES.length);
     };
-    DECADES.forEach((d, i) => add(d.name, i, false));
-    add("All decades", "all", true);
+    DECADES.forEach((d, i) => {
+      const b = document.createElement("button");
+      b.textContent = d.name;
+      b.addEventListener("click", () => {
+        if (selectedDecades.has(i)) { if (selectedDecades.size > 1) selectedDecades.delete(i); }
+        else selectedDecades.add(i);
+        refresh();
+      });
+      buttons.push(b);
+      box.appendChild(b);
+    });
+    allBtn = document.createElement("button");
+    allBtn.textContent = "All decades";
+    allBtn.classList.add("wide");
+    allBtn.addEventListener("click", () => {
+      DECADES.forEach((d, i) => selectedDecades.add(i));
+      refresh();
+    });
+    box.appendChild(allBtn);
+    refresh();
 
     makeSeg($("teams"), TEAM_OPTIONS.map((n) => ({ label: String(n), value: n })), DEFAULT_TEAMS, (v) => { selectedTeams = v; });
     makeSeg($("rounds"), ROUND_OPTIONS.map((n) => ({ label: String(n), value: n })), DEFAULT_ROUNDS, (v) => { selectedRounds = v; });
@@ -738,10 +752,12 @@
   $("start").addEventListener("click", () => {
     sfxOn = selectedSfx;
     sfxInit();
-    const allDecades = selectedDecade === "all";
+    const chosen = DECADES.filter((d, i) => selectedDecades.has(i));
+    const allDecades = chosen.length > 1; // more than one decade: they take turns, each coming up before any repeats
     game = {
       allDecades,
-      decade: allDecades ? null : DECADES[selectedDecade],
+      decades: chosen,
+      decade: chosen[0],
       teams: selectedTeams,
       total: selectedRounds,
       totalTurns: selectedTeams * selectedRounds,
@@ -1144,7 +1160,7 @@
   $("share").addEventListener("click", () => {
     const g = game;
     if (!g) return;
-    const label = g.allDecades ? "All decades" : g.decade.name;
+    const label = g.decades.length === DECADES.length ? "All decades" : g.decades.map((d) => d.name).join(", ");
     const scoreText = g.teams === 1
       ? "I scored " + g.scores[0]
       : g.scores.map((s, i) => "Team " + (i + 1) + " " + s).join(", ");
